@@ -1,0 +1,22 @@
+[tasks]
+prove
+
+[options]
+mode prove
+depth 50
+
+[engines]
+smtbmc bitwuzla
+
+[script]
+read -formal sync2.v
+read -formal spi_slave.v
+read -formal hub_regs.v
+read -formal hub_top.v
+prep -top hub_top
+
+[files]
+../rtl/sync2.v
+../rtl/spi_slave.v
+../rtl/hub_regs.v
+../rtl/hub_top.v

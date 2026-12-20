@@ -10,3 +10,6 @@ __pycache__/
 coverage.yml
 coverage.dat
 annotated/
+formal/*_prove/
+formal/*_cover/
+formal/*/

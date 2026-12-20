@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  simulation:
+    name: Simulation (Icarus Verilog + cocotb)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Icarus Verilog
+        run: sudo apt-get update && sudo apt-get install -y iverilog
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+      - name: Run the full testbench
+        run: make -C tb
+      - name: Keep the functional coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: functional-coverage
+          path: tb/coverage.yml
+
+  code-coverage:
+    name: Code coverage (Verilator)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # Ubuntu's Verilator is too old for cocotb 2.x (it needs 5.036 or later).
+      - name: Install OSS CAD Suite
+        uses: YosysHQ/setup-oss-cad-suite@v3
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Run the testbench with code coverage
+        run: |
+          python -m venv .venv
+          . .venv/bin/activate
+          pip install -r requirements.txt
+          # the virtual environment must come first so that its Python is the one used
+          export PATH="$VIRTUAL_ENV/bin:$PATH"
+          verilator --version
+          make -C tb SIM=verilator EXTRA_ARGS="--coverage"
+          verilator_coverage --annotate tb/annotated --annotate-min 1 tb/coverage.dat
+      - name: Keep the annotated coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: code-coverage
+          path: tb/annotated
+
+  formal:
+    name: Formal proofs (SymbiYosys)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install OSS CAD Suite
+        uses: YosysHQ/setup-oss-cad-suite@v3
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Prove the properties
+        working-directory: formal
+        run: |
+          sby -f spi_slave.sby prove
+          sby -f hub_regs.sby prove
+          sby -f hub_top.sby prove
+      - name: Check that the properties are not vacuous
+        working-directory: formal
+        run: |
+          sby -f spi_slave.sby cover
+          sby -f hub_regs.sby cover

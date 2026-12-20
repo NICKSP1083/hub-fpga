@@ -1,0 +1,19 @@
+[tasks]
+prove
+cover
+
+[options]
+prove: mode prove
+cover: mode cover
+prove: depth 30
+cover: depth 40
+
+[engines]
+smtbmc bitwuzla
+
+[script]
+read -formal hub_regs.v
+prep -top hub_regs
+
+[files]
+../rtl/hub_regs.v

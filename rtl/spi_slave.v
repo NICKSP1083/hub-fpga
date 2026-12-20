@@ -104,6 +104,62 @@ module spi_slave (
     end
 
     assign spi_miso = miso_r;
+
+`ifdef FORMAL
+    // ------------------------------------------------------------------
+    // Formal properties (docs/vplan.md, section 5). Ignored by simulation.
+    // ------------------------------------------------------------------
+    reg f_past_valid;
+    initial f_past_valid = 1'b0;
+    always @(posedge clk) f_past_valid <= 1'b1;
+
+    // The design starts in reset, in the base case and in the induction step.
+    initial assume (!rst_n);
+    always @* if (!f_past_valid) assume (!rst_n);
+
+    // Helper invariant: the edge counter saturates and never wraps around (REQ-SPI-03).
+    always @* if (f_past_valid) assert (bit_cnt <= 5'd17);
+
+    // P3 (REQ-SPI-02/03): a write is committed only when CS rises, after exactly 16
+    // edges, and only for a write frame.
+    always @* begin
+        if (wr_en) begin
+            assert (cs_rise);
+            assert (bit_cnt == 5'd16);
+            assert (!shift_in[15]);
+        end
+    end
+
+    // REQ-RST-03: after a reset the receiver and the transmitter are clear.
+    always @(posedge clk) begin
+        if (f_past_valid && !$past(rst_n)) begin
+            assert (bit_cnt == 5'd0);
+            assert (miso_r == 1'b0);
+        end
+    end
+
+    // REQ-SPI-05: MISO is 0 after any cycle in which CS was inactive.
+    always @(posedge clk) begin
+        if (f_past_valid && $past(rst_n) && !$past(active))
+            assert (miso_r == 1'b0);
+    end
+
+    // REQ-SPI-04: MISO only changes after a falling edge of SCLK (or when the slave
+    // goes idle or is reset).
+    always @(posedge clk) begin
+        if (f_past_valid && $past(rst_n) && $past(active) && !$past(sclk_fall))
+            assert (miso_r == $past(miso_r));
+    end
+
+    // Reads have no side effects (REQ-SPI-06): the write strobe never fires for a read.
+    always @* if (wr_en) assert (!shift_in[15]);
+
+    // Cover: the interesting events are reachable (the properties are not vacuous).
+    // (guarded with f_past_valid: step 0 has an arbitrary state, so it proves nothing)
+    always @* if (f_past_valid) cover (wr_en);
+    always @* if (f_past_valid) cover (miso_r);
+    always @* if (f_past_valid) cover (bit_cnt == 5'd17);
+`endif
 endmodule
 
 `default_nettype wire

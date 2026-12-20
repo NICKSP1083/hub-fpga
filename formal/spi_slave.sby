@@ -1,0 +1,21 @@
+[tasks]
+prove
+cover
+
+[options]
+prove: mode prove
+cover: mode cover
+prove: depth 50
+cover: depth 80
+
+[engines]
+smtbmc bitwuzla
+
+[script]
+read -formal sync2.v
+read -formal spi_slave.v
+prep -top spi_slave
+
+[files]
+../rtl/sync2.v
+../rtl/spi_slave.v

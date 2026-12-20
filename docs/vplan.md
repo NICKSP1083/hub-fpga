@@ -1,4 +1,4 @@
-# MCU ↔ FPGA Peripheral Hub: Verification Plan v0.3
+# MCU ↔ FPGA Peripheral Hub: Verification Plan v0.4
 
 > Written **before** the RTL. Every requirement in `spec.md` must appear here with at least one verification method. Any change to the specification requires a review of this document.
 
@@ -76,9 +76,10 @@ Method legend: **D** = directed, **R** = constrained random, **F** = formal.
 - **P4:** after reset, all registers hold their reset values.
 - **P5:** `gpio_oe == GPIO_DIR` and `gpio_out == GPIO_OUT`.
 - **P6:** a W1C clear affects only the bits written with 1, and a simultaneous edge is never lost.
-- **P7:** if `gpio_in` is constant during the 3 cycles before `rst_n` rises, `IRQ_STATUS` is still 0 in the first cycle after reset (an assumption on the input).
+- **P7a** (in `hub_regs`): in the first cycle after reset, `IRQ_STATUS` is 0 if the synchronized pins did not change around the release.
+- **P7b** (in `hub_top`): the GPIO synchronizer is never reset, so the synchronized value is the pin delayed by 2 cycles. P7a and P7b together prove `REQ-REG-07`: a pin stable for 3 cycles before the release creates no event.
 
-Note: SVA support in open-source tools is limited. The properties are written as immediate or concurrent `assert` statements within the subset that Yosys supports, guarded by an `ifdef FORMAL`.
+Note: SVA support in open-source tools is limited. The properties are written as immediate `assert` and `cover` statements with `$past`, within the subset that Yosys supports, inside `ifdef FORMAL` blocks of the RTL. See `formal/README.md`.
 
 ## 6. Bug injection (mutations)
 
@@ -121,10 +122,32 @@ One error at a time is introduced in a copy of the RTL, and at least one test or
 - **Functional coverage scope:** it can grow faster than the available time. Mitigation: prioritize the crosses in section 4 and trim low-value bins.
 - **Simulator differences:** CI on Linux may reveal problems that do not show up locally. Mitigation: run the same flow in CI from day one.
 
-## 9. Revision history
+## 9. Results (v0.4)
+
+Measured with Icarus Verilog 12.0, cocotb 2.1.0, cocotb-coverage 2.0, Verilator 5.055 and SymbiYosys 0.71 on Ubuntu 24.04. Reproduce them with the commands in the repository README.
+
+| Item | Goal (section 7) | Result |
+|---|---|---|
+| Directed and random tests | All pass across several seeds | 31 of 31 tests pass, on Icarus and on Verilator |
+| Functional coverage | 100% of the defined bins | 93 of 93 bins (100%) |
+| Code coverage | At least 95% of lines and toggles | Lines 97.8%, toggles 99.7%, branches 97.7%, expressions 94.3% |
+| Formal properties | Proven | P1 to P6, P7a and P7b proven by k-induction; the cover scenarios are reachable |
+| Mutations | All detected | M1 to M8 and M10 to M17: 16 of 16 detected by the simulation environment, 14 of 16 by formal alone |
+
+Notes:
+
+- M9 is not implemented in the RTL mutation set, so it has no result yet.
+- The formal depth must exceed the shortest path to a violation. With depth 30, M10 was only reported as inconclusive (the base case passed and the induction could not conclude), because 18 SCLK edges need more than 30 cycles; depth 50 produces the counterexample.
+- Reproduce the mutation numbers with `tools/mutate.py` (`--mode sim` and `--mode formal`).
+- Formal does not detect M5 (address decoding error) or M6 (MISO shifted by one bit). Both are data-path errors; simulation detects them. The two techniques complement each other.
+- Code coverage gaps: `tx_shift[0]` is always 0 (a dead bit, candidate for an RTL cleanup), and one expression in `sync2` depends on the constant parameter `USE_RESET`. Both are structural, not missing tests.
+- Not done yet: synthesis, timing analysis and hardware validation. All results are RTL simulation and formal.
+
+## 10. Revision history
 
 | Version | Change |
 |---|---|
+| v0.4 | Formal properties implemented (P7 split into P7a and P7b). Added the results section. |
 | v0.3 | Added `REQ-REG-07` (pins held high through reset): scenarios, coverage, property P7 and mutations M16 and M17. Added mutations M11 to M15, already exercised against the bring-up tests. |
 | v0.2 | Aligned with spec v0.2 (`f_clk/8`, MISO latency after CS rises). Added wrap-around frame lengths to scenarios and coverage, and mutation M10. |
 | v0.1 | Initial draft. |

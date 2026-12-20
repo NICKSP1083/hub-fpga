@@ -44,6 +44,28 @@ module hub_top (
         .gpio_in_s(gpio_in_s), .gpio_out(gpio_out), .gpio_oe(gpio_oe),
         .irq(irq)
     );
+
+`ifdef FORMAL
+    // ------------------------------------------------------------------
+    // Formal properties (docs/vplan.md, section 5). Ignored by simulation.
+    // ------------------------------------------------------------------
+    reg [2:0] f_age;
+    initial f_age = 3'd0;
+    always @(posedge clk) if (f_age != 3'd7) f_age <= f_age + 3'd1;
+
+    initial assume (!rst_n);
+    always @* if (f_age == 3'd0) assume (!rst_n);
+
+    // P7b (REQ-REG-07): the GPIO synchronizer is never reset, so it is a pure
+    // two-cycle delay of the pin. Together with P7a (in hub_regs) this proves that
+    // a pin stable for 3 cycles before reset release does not create an event.
+    always @(posedge clk) begin
+        if (f_age >= 3'd4) begin
+            assert ($past(gpio_in_s, 1) == $past(gpio_in, 3));
+            assert ($past(gpio_in_s, 2) == $past(gpio_in, 4));
+        end
+    end
+`endif
 endmodule
 
 `default_nettype wire
