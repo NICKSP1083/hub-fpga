@@ -1,4 +1,4 @@
-# MCU ↔ FPGA Peripheral Hub: Specification v0.1
+# MCU ↔ FPGA Peripheral Hub: Specification v0.2
 
 > Status: draft approved to start the RTL. Any change to this specification must be reflected in `vplan.md`.
 
@@ -32,7 +32,7 @@ The physical control of the bidirectional pins (the FPGA I/O buffers) is outside
 ## 3. Clock and speed
 
 - **REQ-CLK-01:** all asynchronous inputs (`spi_sclk`, `spi_cs_n`, `spi_mosi`, `gpio_in`) go through a two-flip-flop synchronizer before use.
-- **REQ-CLK-02:** the design must work correctly for `f_sclk ≤ f_clk / 6`. At 12 MHz, that means SCLK ≤ 2 MHz.
+- **REQ-CLK-02:** the design must work correctly for `f_sclk ≤ f_clk / 8`. At 12 MHz, that means SCLK ≤ 1.5 MHz. Rationale: MISO is valid 3 `clk` cycles after a falling edge of SCLK (two for the synchronizer and one for the output register), so the master needs at least 4 `clk` cycles between that edge and the next rising edge.
 - **REQ-CLK-03:** between two consecutive frames, `spi_cs_n` must stay high for at least 3 `clk` cycles.
 
 ## 4. SPI protocol
@@ -59,7 +59,7 @@ The physical control of the bidirectional pins (the FPGA I/O buffers) is outside
 - **REQ-SPI-02:** a write is committed (applied to the register) when `spi_cs_n` goes high after a valid frame.
 - **REQ-SPI-03:** if `spi_cs_n` goes high with a number of edges other than 16, the frame is discarded and has no effect.
 - **REQ-SPI-04:** during a read, the first data bit must be present on MISO before the rising edge of the ninth SCLK pulse. MISO changes only on falling edges of SCLK.
-- **REQ-SPI-05:** MISO is 0 while `spi_cs_n` is high and during the first 8 bits of the frame.
+- **REQ-SPI-05:** MISO is 0 during the first 8 bits of the frame and while `spi_cs_n` is high, no later than 3 `clk` cycles after `spi_cs_n` rises.
 - **REQ-SPI-06:** reads have no side effects.
 
 ## 5. Register access rules
@@ -102,3 +102,10 @@ The physical control of the bidirectional pins (the FPGA I/O buffers) is outside
 - Actual `clk` and SCLK frequencies: these depend on the chosen board and MCU.
 - The `ID` (0xA5) and `VERSION` (0x01) values are provisional.
 - If later phases need values wider than 8 bits (for example, 32-bit timestamps), this will be handled with several 8-bit registers and a coherent capture rule, or with a burst extension. It will be decided when that peripheral is defined.
+
+## 9. Revision history
+
+| Version | Change |
+|---|---|
+| v0.2 | `REQ-CLK-02` changed from `f_clk/6` to `f_clk/8`: RTL bring-up showed that MISO needs 3 `clk` cycles after a falling SCLK edge, so reads fail at `f_clk/6`. `REQ-SPI-05` now states the 3-cycle latency after CS rises. |
+| v0.1 | Initial draft. |
