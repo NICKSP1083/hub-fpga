@@ -77,3 +77,45 @@ jobs:
         run: |
           sby -f spi_slave.sby cover
           sby -f hub_regs.sby cover
+
+  synthesis:
+    name: Synthesis and place and route (iCE40 UP5k)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install OSS CAD Suite
+        uses: YosysHQ/setup-oss-cad-suite@v3
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Synthesize, place and route, and check the timing target
+        run: |
+          make -C synth
+          make -C synth check
+      - name: Write the netlist for the gate-level simulation
+        run: make -C synth netlist
+      - name: Keep the reports and the netlist
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: synthesis
+          path: synth/build
+
+  gate-level-simulation:
+    name: Gate-level simulation (synthesized netlist)
+    needs: synthesis
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Icarus Verilog
+        run: sudo apt-get update && sudo apt-get install -y iverilog
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: synthesis
+          path: synth/build
+      - name: Run the testbench on the netlist
+        run: make -C synth gatesim

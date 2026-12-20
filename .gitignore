@@ -13,3 +13,5 @@ annotated/
 formal/*_prove/
 formal/*_cover/
 formal/*/
+synth/build/
+tb/sim_build_gate/

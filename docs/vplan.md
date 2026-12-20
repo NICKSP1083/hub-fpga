@@ -1,4 +1,4 @@
-# MCU ↔ FPGA Peripheral Hub: Verification Plan v0.5
+# MCU ↔ FPGA Peripheral Hub: Verification Plan v0.6
 
 > Written **before** the RTL. Every requirement in `spec.md` must appear here with at least one verification method. Any change to the specification requires a review of this document.
 
@@ -133,6 +133,8 @@ Measured with Icarus Verilog 12.0, cocotb 2.1.0, cocotb-coverage 2.0, Verilator 
 | Code coverage | At least 95% of lines and toggles | Lines 97.8%, toggles 100%, branches 97.7%, expressions 94.3% |
 | Formal properties | Proven | P1 to P6, P7a and P7b proven by k-induction; the cover scenarios are reachable |
 | Mutations | All detected | M1 to M17: 17 of 17 detected by the simulation environment, 15 of 17 by formal alone |
+| Synthesis (iCE40 UP5k) | Timing target met; resources reported | 200 of 5280 logic cells (3.8%), 15 I/O pins, 59.8 MHz maximum against a 12 MHz target |
+| Gate-level simulation | Same tests pass on the netlist | 28 pass, 2 skipped (they probe an internal signal), 0 fail |
 
 Notes:
 
@@ -141,12 +143,14 @@ Notes:
 - Reproduce the mutation numbers with `tools/mutate.py` (`--mode sim` and `--mode formal`).
 - Formal does not detect M5 (address decoding error) or M6 (MISO shifted by one bit). Both are data-path errors; simulation detects them. The two techniques complement each other.
 - Code coverage gaps: the only partial points are lines 21 to 23 of `sync2.v`, where the condition depends on the constant parameter `USE_RESET` (the GPIO instance never takes the reset branch by construction). It is structural, not a missing test. The dead bit `tx_shift[0]` was removed from the RTL, which brought toggle coverage to 100%.
-- Not done yet: synthesis, timing analysis and hardware validation. All results are RTL simulation and formal.
+- Synthesis, place and route and gate-level simulation are done for the iCE40 UP5k (see the README). The pins are not constrained yet because the board is not chosen, so input and output timing is not analyzed.
+- Not done yet: pin constraints for a board and hardware validation. Everything else is RTL simulation, formal and synthesis results.
 
 ## 10. Revision history
 
 | Version | Change |
 |---|---|
+| v0.6 | Added synthesis, place-and-route and gate-level simulation results. |
 | v0.5 | M9 redefined and implemented (a read frame also committed as a write). Results updated: 17 mutations, toggle coverage 100% after removing the dead `tx_shift[0]` bit. |
 | v0.4 | Formal properties implemented (P7 split into P7a and P7b). Added the results section. |
 | v0.3 | Added `REQ-REG-07` (pins held high through reset): scenarios, coverage, property P7 and mutations M16 and M17. Added mutations M11 to M15, already exercised against the bring-up tests. |

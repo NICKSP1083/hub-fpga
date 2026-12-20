@@ -4,6 +4,7 @@ They cover the corner cases that random stimulus rarely reaches: reset in the
 middle of a frame, the set/clear race, reset with pins held high, and traffic at
 the limits of REQ-CLK-02/03.
 """
+import os
 import random
 
 import cocotb
@@ -14,6 +15,9 @@ from hubenv.config import (ADDR_SCRATCH, ADDR_GPIO_IN, ADDR_IRQ_STATUS, ADDR_IRQ
                            ADDR_GPIO_DIR, ADDR_GPIO_OUT, SETTLE_CYCLES, MIN_HALF_NS,
                            MIN_CS_GAP_NS, CLK_PERIOD_NS)
 from hubenv.env import HubEnv, random_timing
+
+
+GATE_LEVEL = os.environ.get("HUB_GATELEVEL") == "1"   # set by synth/Makefile: the netlist has no gpio_in_s
 
 
 @cocotb.test()
@@ -147,7 +151,7 @@ async def invalid_frame_lengths(dut):
     await env.check()
 
 
-@cocotb.test()
+@cocotb.test(skip=GATE_LEVEL)
 async def gpio_in_latency_is_two_cycles(dut):
     """REQ-REG-02: the synchronized input follows the pin after exactly 2 clk cycles."""
     env = HubEnv(dut)

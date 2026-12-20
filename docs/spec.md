@@ -1,4 +1,4 @@
-# MCU ↔ FPGA Peripheral Hub: Specification v0.3
+# MCU ↔ FPGA Peripheral Hub: Specification v0.4
 
 > Status: draft approved to start the RTL. Any change to this specification must be reflected in `vplan.md`.
 
@@ -102,12 +102,14 @@ The physical control of the bidirectional pins (the FPGA I/O buffers) is outside
 
 - Actual `clk` and SCLK frequencies: these depend on the chosen board and MCU.
 - The `ID` (0xA5) and `VERSION` (0x01) values are provisional.
+- FPGA top level (`fpga/ice40_top.v`, iCE40 specific): it synchronizes the external reset pin with two flip-flops (the pin must be held low for at least 2 `clk` cycles) and wraps each GPIO in a tri-state pad (`SB_IO`) driven by `gpio_oe`, `gpio_out` and `gpio_in`. The flip-flops start at 0 after configuration, which gives a power-on reset.
 - If later phases need values wider than 8 bits (for example, 32-bit timestamps), this will be handled with several 8-bit registers and a coherent capture rule, or with a burst extension. It will be decided when that peripheral is defined.
 
 ## 9. Revision history
 
 | Version | Change |
 |---|---|
+| v0.4 | Documented the FPGA top level (reset synchronizer and GPIO pads). No change to the requirements. |
 | v0.3 | Added `REQ-REG-07`: a pin already high at reset release no longer produces a false interrupt event. `REQ-RST-02` notes that `GPIO_IN` keeps following the pins during reset. |
 | v0.2 | `REQ-CLK-02` changed from `f_clk/6` to `f_clk/8`: RTL bring-up showed that MISO needs 3 `clk` cycles after a falling SCLK edge, so reads fail at `f_clk/6`. `REQ-SPI-05` now states the 3-cycle latency after CS rises. |
 | v0.1 | Initial draft. |

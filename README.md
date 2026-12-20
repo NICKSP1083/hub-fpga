@@ -39,6 +39,29 @@ Measured with Icarus Verilog 12.0, cocotb 2.1.0, Verilator 5.055 and SymbiYosys 
 | Formal | All properties proven; cover scenarios reachable |
 | Mutations | 17 of 17 caught by the simulation environment; 15 of 17 by formal (the other two are data-path errors, which simulation catches) |
 
+## Synthesis (iCE40 UP5k)
+
+Yosys and nextpnr-ice40, target iCE40 UP5k in the SG48 package, 12 MHz clock. The top level is [`fpga/ice40_top.v`](fpga/ice40_top.v): a reset synchronizer and tri-state pads around `hub_top`.
+
+| | Result |
+|---|---|
+| Logic cells | 200 of 5280 (3.8%): 115 LUT4, 100 flip-flops |
+| I/O pins | 15 of 39 (7 control and SPI pins, 8 GPIO) |
+| Maximum clock | 59.8 MHz, against the 12 MHz target (5.0x margin) |
+| Critical path | `rd_addr` register, read multiplexer, `tx_shift` load: the combinational register read |
+| Gate-level simulation | 28 tests pass on the synthesized netlist, 2 skipped (they probe an internal signal), 0 fail |
+
+The GPIO synchronizer maps to plain `SB_DFF` cells (no reset), as `REQ-REG-07` needs; the same module with a reset maps to `SB_DFFSR` plus a LUT (`make -C synth flops`). Pins are not constrained yet because the board is not chosen, so the maximum clock is for internal paths and input/output timing is not analyzed.
+
+```
+source ~/oss-cad-suite/environment       # terminal with the suite, no virtual environment
+make -C synth                            # synthesis, place and route, report
+make -C synth check                      # fails if the 12 MHz target is not met
+make -C synth netlist                    # netlist for the gate-level simulation
+# then, in a terminal with the cocotb virtual environment and without the suite:
+make -C synth gatesim
+```
+
 ## Reproducing the numbers
 
 Every figure above can be reproduced. Use three different terminals, because the cocotb
@@ -84,6 +107,8 @@ These are real issues found while building the project, not planted ones.
 
 ```
 rtl/       RTL (spi_slave, hub_regs, hub_top, sync2); formal properties inside `ifdef FORMAL
+fpga/      iCE40 top level (reset synchronizer, GPIO pads)
+synth/     Yosys + nextpnr flow, report and gate-level simulation
 tools/     mutate.py: mutation analysis (simulation and formal)
 tb/        testbench: hubenv/ (environment), test_*.py, README.md
 formal/    SymbiYosys files
@@ -104,4 +129,4 @@ Formal verification and code coverage need Verilator 5.036 or later and SymbiYos
 
 ## Status
 
-RTL simulation and formal verification are done. **Not done yet:** synthesis and timing, a PCB, MCU firmware and hardware validation. Nothing in this repository has been tested on real hardware.
+RTL simulation, formal verification, synthesis and place and route for the iCE40 UP5k, and gate-level simulation are done. **Not done yet:** pin constraints for a board, a PCB, MCU firmware and hardware validation. Nothing in this repository has been tested on real hardware.

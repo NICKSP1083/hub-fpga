@@ -4,6 +4,7 @@ Like test_hub_smoke.py, this is NOT the full verification environment (see
 vplan.md). It checks that the new registers are alive and covers the main
 corner case of the spec: the set/clear race (REQ-REG-05).
 """
+import os
 import random
 
 import cocotb
@@ -16,6 +17,8 @@ ADDR_GPIO_OUT = 0x04
 ADDR_GPIO_IN = 0x05
 ADDR_IRQ_STATUS = 0x06
 ADDR_IRQ_ENABLE = 0x07
+
+GATE_LEVEL = os.environ.get("HUB_GATELEVEL") == "1"   # set by synth/Makefile: the netlist has no gpio_in_s
 
 # A pin change reaches IRQ_STATUS and irq in 3 clk cycles; wait longer to be safe.
 SETTLE = 6
@@ -62,7 +65,7 @@ async def dir_and_out_drive_the_pins(dut):
         assert await sample(dut, dut.gpio_out) == o
 
 
-@cocotb.test()
+@cocotb.test(skip=GATE_LEVEL)
 async def gpio_in_latency_is_two_cycles(dut):
     """REQ-REG-02: the synchronized input follows the pin after 2 clk cycles."""
     await setup(dut)
