@@ -83,20 +83,20 @@ module spi_slave (
     // Transmit: MISO changes only on falling edges of SCLK
     // ---------------------------------------------------------------
     reg       miso_r;
-    reg [7:0] tx_shift;
+    reg [6:0] tx_shift;      // the 7 data bits that follow the one already on MISO
 
     always @(posedge clk) begin
         if (!rst_n || !active) begin
             miso_r   <= 1'b0;
-            tx_shift <= 8'd0;
+            tx_shift <= 7'd0;
         end else if (sclk_fall) begin
             if (bit_cnt == 5'd8) begin
                 // header received: load data (reads) or zeros (writes)
                 miso_r   <= is_read_hdr ? rd_data[7] : 1'b0;
-                tx_shift <= is_read_hdr ? {rd_data[6:0], 1'b0} : 8'd0;
+                tx_shift <= is_read_hdr ? rd_data[6:0] : 7'd0;
             end else if (bit_cnt > 5'd8 && bit_cnt < 5'd16) begin
-                miso_r   <= tx_shift[7];
-                tx_shift <= {tx_shift[6:0], 1'b0};
+                miso_r   <= tx_shift[6];
+                tx_shift <= {tx_shift[5:0], 1'b0};
             end else begin
                 miso_r   <= 1'b0;
             end

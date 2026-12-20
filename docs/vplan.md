@@ -1,4 +1,4 @@
-# MCU ↔ FPGA Peripheral Hub: Verification Plan v0.4
+# MCU ↔ FPGA Peripheral Hub: Verification Plan v0.5
 
 > Written **before** the RTL. Every requirement in `spec.md` must appear here with at least one verification method. Any change to the specification requires a review of this document.
 
@@ -95,7 +95,7 @@ One error at a time is introduced in a copy of the RTL, and at least one test or
 | M6 | MISO shifted by one bit | REQ-SPI-04 |
 | M7 | Wrong reset value in one register | REQ-RST-02 / P4 |
 | M8 | `irq` does not apply the `IRQ_ENABLE` mask | REQ-REG-06 / P2 |
-| M9 | Reading `IRQ_STATUS` clears bits | REQ-SPI-06 |
+| M9 | A read frame is also committed as a write (reads have side effects, for example a read of `IRQ_STATUS` that clears bits) | REQ-SPI-06 / P3 |
 | M10 | The edge counter does not saturate and wraps around | REQ-SPI-03 / P3 |
 | M11 | `gpio_oe` takes `GPIO_OUT` instead of `GPIO_DIR` | REQ-REG-01 / P5 |
 | M12 | The edge detector reacts to falling edges | REQ-REG-03 |
@@ -130,23 +130,24 @@ Measured with Icarus Verilog 12.0, cocotb 2.1.0, cocotb-coverage 2.0, Verilator 
 |---|---|---|
 | Directed and random tests | All pass across several seeds | 31 of 31 tests pass, on Icarus and on Verilator |
 | Functional coverage | 100% of the defined bins | 93 of 93 bins (100%) |
-| Code coverage | At least 95% of lines and toggles | Lines 97.8%, toggles 99.7%, branches 97.7%, expressions 94.3% |
+| Code coverage | At least 95% of lines and toggles | Lines 97.8%, toggles 100%, branches 97.7%, expressions 94.3% |
 | Formal properties | Proven | P1 to P6, P7a and P7b proven by k-induction; the cover scenarios are reachable |
-| Mutations | All detected | M1 to M8 and M10 to M17: 16 of 16 detected by the simulation environment, 14 of 16 by formal alone |
+| Mutations | All detected | M1 to M17: 17 of 17 detected by the simulation environment, 15 of 17 by formal alone |
 
 Notes:
 
-- M9 is not implemented in the RTL mutation set, so it has no result yet.
+- The design has no read strobe, so a literal "read clears the register" bug cannot be injected with a one-line change. M9 models the way that bug appears in practice here: the read/write check is dropped and a read frame is also committed as a write, using the MOSI bits that a read must ignore. The environment sends random data on MOSI during reads, and property P3 asserts that a write strobe never comes from a read frame.
 - The formal depth must exceed the shortest path to a violation. With depth 30, M10 was only reported as inconclusive (the base case passed and the induction could not conclude), because 18 SCLK edges need more than 30 cycles; depth 50 produces the counterexample.
 - Reproduce the mutation numbers with `tools/mutate.py` (`--mode sim` and `--mode formal`).
 - Formal does not detect M5 (address decoding error) or M6 (MISO shifted by one bit). Both are data-path errors; simulation detects them. The two techniques complement each other.
-- Code coverage gaps: `tx_shift[0]` is always 0 (a dead bit, candidate for an RTL cleanup), and one expression in `sync2` depends on the constant parameter `USE_RESET`. Both are structural, not missing tests.
+- Code coverage gaps: the only partial points are lines 21 to 23 of `sync2.v`, where the condition depends on the constant parameter `USE_RESET` (the GPIO instance never takes the reset branch by construction). It is structural, not a missing test. The dead bit `tx_shift[0]` was removed from the RTL, which brought toggle coverage to 100%.
 - Not done yet: synthesis, timing analysis and hardware validation. All results are RTL simulation and formal.
 
 ## 10. Revision history
 
 | Version | Change |
 |---|---|
+| v0.5 | M9 redefined and implemented (a read frame also committed as a write). Results updated: 17 mutations, toggle coverage 100% after removing the dead `tx_shift[0]` bit. |
 | v0.4 | Formal properties implemented (P7 split into P7a and P7b). Added the results section. |
 | v0.3 | Added `REQ-REG-07` (pins held high through reset): scenarios, coverage, property P7 and mutations M16 and M17. Added mutations M11 to M15, already exercised against the bring-up tests. |
 | v0.2 | Aligned with spec v0.2 (`f_clk/8`, MISO latency after CS rises). Added wrap-around frame lengths to scenarios and coverage, and mutation M10. |

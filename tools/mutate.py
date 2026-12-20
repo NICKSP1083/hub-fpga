@@ -41,6 +41,8 @@ MUTANTS = [
      "            scratch    <= 8'h00;", "            scratch    <= 8'hFF;"),
     ("M8", "irq without the ENABLE mask", "rtl/hub_regs.v",
      "assign irq      = |(irq_status & irq_enable);", "assign irq      = |irq_status;"),
+    ("M9", "A read frame is also committed as a write (reads have side effects)", "rtl/spi_slave.v",
+     "assign wr_en   = cs_rise && frame_ok && !shift_in[15];", "assign wr_en   = cs_rise && frame_ok;"),
     ("M10", "The edge counter does not saturate", "rtl/spi_slave.v",
      "            if (bit_cnt != 5'd17)\n                bit_cnt <= bit_cnt + 5'd1;",
      "            bit_cnt <= bit_cnt + 5'd1;"),

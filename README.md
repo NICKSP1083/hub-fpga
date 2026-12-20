@@ -25,7 +25,7 @@ The plan is in [`docs/vplan.md`](docs/vplan.md); every requirement has at least 
 | Functional coverage | 93 bins with `cocotb-coverage` (addresses, frame lengths, SCLK speed and phase, interrupt scenarios, reset) |
 | Code coverage | Verilator: lines, toggles, branches, expressions |
 | Formal verification | SymbiYosys proofs by k-induction (register rules, W1C, edge never lost, MISO rules, reset behavior) |
-| Mutation analysis | 16 deliberate RTL bugs; each must be caught by the tests and, where possible, by formal |
+| Mutation analysis | 17 deliberate RTL bugs; each must be caught by the tests and, where possible, by formal |
 
 ## Results
 
@@ -35,9 +35,9 @@ Measured with Icarus Verilog 12.0, cocotb 2.1.0, Verilator 5.055 and SymbiYosys 
 |---|---|
 | Tests | 31 of 31 pass (Icarus and Verilator), across several random seeds |
 | Functional coverage | 93 of 93 bins (100%) |
-| Code coverage | Lines 97.8%, toggles 99.7%, branches 97.7%, expressions 94.3% |
+| Code coverage | Lines 97.8%, toggles 100%, branches 97.7%, expressions 94.3% |
 | Formal | All properties proven; cover scenarios reachable |
-| Mutations | 16 of 16 caught by the simulation environment; 14 of 16 by formal (the other two are data-path errors, which simulation catches) |
+| Mutations | 17 of 17 caught by the simulation environment; 15 of 17 by formal (the other two are data-path errors, which simulation catches) |
 
 ## Reproducing the numbers
 
