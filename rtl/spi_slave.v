@@ -1,0 +1,109 @@
+// SPI slave, mode 0, 16-bit frame: {R/W, ADDR[6:0], DATA[7:0]}.
+// SCLK is sampled with clk (never used as a clock).
+// Spec: REQ-SPI-01..06, REQ-CLK-01, REQ-RST-03.
+`default_nettype none
+
+module spi_slave (
+    input  wire       clk,
+    input  wire       rst_n,
+
+    // SPI pins (asynchronous to clk)
+    input  wire       spi_sclk,
+    input  wire       spi_cs_n,
+    input  wire       spi_mosi,
+    output wire       spi_miso,
+
+    // Register interface
+    output wire       wr_en,      // one-cycle pulse: commit a write
+    output wire [6:0] wr_addr,
+    output wire [7:0] wr_data,
+    output wire [6:0] rd_addr,    // address for the (combinational) read
+    input  wire [7:0] rd_data
+);
+    // ---------------------------------------------------------------
+    // Synchronization and edge detection
+    // ---------------------------------------------------------------
+    wire sclk_s, cs_n_s, mosi_s;
+
+    sync2 #(.WIDTH(1), .RESET_VALUE(1'b0)) u_sync_sclk (
+        .clk(clk), .rst_n(rst_n), .d(spi_sclk), .q(sclk_s));
+    sync2 #(.WIDTH(1), .RESET_VALUE(1'b1)) u_sync_cs (
+        .clk(clk), .rst_n(rst_n), .d(spi_cs_n), .q(cs_n_s));
+    sync2 #(.WIDTH(1), .RESET_VALUE(1'b0)) u_sync_mosi (
+        .clk(clk), .rst_n(rst_n), .d(spi_mosi), .q(mosi_s));
+
+    reg sclk_prev, cs_n_prev;
+
+    always @(posedge clk) begin
+        if (!rst_n) begin
+            sclk_prev <= 1'b0;
+            cs_n_prev <= 1'b1;
+        end else begin
+            sclk_prev <= sclk_s;
+            cs_n_prev <= cs_n_s;
+        end
+    end
+
+    wire sclk_rise = ~sclk_prev &  sclk_s;
+    wire sclk_fall =  sclk_prev & ~sclk_s;
+    wire cs_rise   =  cs_n_s & ~cs_n_prev;
+    wire active    = ~cs_n_s;
+
+    // ---------------------------------------------------------------
+    // Receive: bit counter (saturates at 17 = "too many edges") and shifter
+    // ---------------------------------------------------------------
+    reg [4:0]  bit_cnt;
+    reg [15:0] shift_in;
+
+    always @(posedge clk) begin
+        if (!rst_n || !active) begin
+            bit_cnt  <= 5'd0;
+            shift_in <= 16'd0;
+        end else if (sclk_rise) begin
+            shift_in <= {shift_in[14:0], mosi_s};
+            if (bit_cnt != 5'd17)
+                bit_cnt <= bit_cnt + 5'd1;
+        end
+    end
+
+    // After 8 rising edges shift_in[7:0] = {R/W, ADDR}; after 16, the full frame.
+    wire        is_read_hdr = shift_in[7];
+    assign rd_addr = shift_in[6:0];
+
+    // ---------------------------------------------------------------
+    // Commit: only on CS rising edge, after exactly 16 edges, for writes
+    // ---------------------------------------------------------------
+    wire frame_ok = (bit_cnt == 5'd16);
+
+    assign wr_en   = cs_rise && frame_ok && !shift_in[15];
+    assign wr_addr = shift_in[14:8];
+    assign wr_data = shift_in[7:0];
+
+    // ---------------------------------------------------------------
+    // Transmit: MISO changes only on falling edges of SCLK
+    // ---------------------------------------------------------------
+    reg       miso_r;
+    reg [7:0] tx_shift;
+
+    always @(posedge clk) begin
+        if (!rst_n || !active) begin
+            miso_r   <= 1'b0;
+            tx_shift <= 8'd0;
+        end else if (sclk_fall) begin
+            if (bit_cnt == 5'd8) begin
+                // header received: load data (reads) or zeros (writes)
+                miso_r   <= is_read_hdr ? rd_data[7] : 1'b0;
+                tx_shift <= is_read_hdr ? {rd_data[6:0], 1'b0} : 8'd0;
+            end else if (bit_cnt > 5'd8 && bit_cnt < 5'd16) begin
+                miso_r   <= tx_shift[7];
+                tx_shift <= {tx_shift[6:0], 1'b0};
+            end else begin
+                miso_r   <= 1'b0;
+            end
+        end
+    end
+
+    assign spi_miso = miso_r;
+endmodule
+
+`default_nettype wire
