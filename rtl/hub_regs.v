@@ -1,5 +1,5 @@
 // Register block: ID, VERSION, SCRATCH, GPIO (DIR/OUT/IN) and interrupts (STATUS/ENABLE).
-// Spec: REQ-ACC-01..04, REQ-REG-01..06, REQ-RST-01/02.
+// Spec: REQ-ACC-01..04, REQ-REG-01..07, REQ-RST-01/02/04.
 `default_nettype none
 
 module hub_regs #(
@@ -53,7 +53,9 @@ module hub_regs #(
             gpio_out_r <= 8'h00;
             irq_status <= 8'h00;
             irq_enable <= 8'h00;
-            gpio_prev  <= 8'h00;
+            // Keep tracking the pins so that a pin already high at reset release
+            // does not look like a rising edge (REQ-REG-07).
+            gpio_prev  <= gpio_in_s;   // track pins during reset
         end else begin
             gpio_prev  <= gpio_in_s;
 

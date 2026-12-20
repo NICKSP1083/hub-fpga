@@ -185,6 +185,66 @@ async def reset_clears_everything(dut):
     assert await sample(dut, dut.irq) == 0
 
 
+async def do_reset(dut, cycles):
+    dut.rst_n.value = 0
+    await ClockCycles(dut.clk, cycles)
+    dut.rst_n.value = 1
+    await ClockCycles(dut.clk, SETTLE)
+
+
+@cocotb.test()
+async def pin_high_through_reset_causes_no_event(dut):
+    """REQ-REG-07: a pin high and stable at reset release is not an edge."""
+    spi = await setup(dut)
+    patterns = (0xFF, 0x01, 0x80, 0xA5, random.randint(1, 255))
+    for pattern in patterns:
+        for cycles in (1, 3, 7):                       # reset length does not matter
+            await pin_write(dut, pattern)              # pins high, then held
+            await do_reset(dut, cycles)
+            assert await spi.read(ADDR_IRQ_STATUS) == 0x00, \
+                f"pattern {pattern:#04x}, reset {cycles} cycles"
+            assert await spi.read(ADDR_GPIO_IN) == pattern  # GPIO_IN follows the pins
+            assert await sample(dut, dut.irq) == 0
+            await pin_write(dut, 0x00)
+
+
+@cocotb.test()
+async def edges_after_reset_are_detected(dut):
+    """REQ-REG-07 must not hide real edges: they are detected normally after reset."""
+    spi = await setup(dut)
+    await pin_write(dut, 0x0F)
+    await do_reset(dut, 3)
+    assert await spi.read(ADDR_IRQ_STATUS) == 0x00
+    await pin_write(dut, 0xFF)                         # bits 7:4 rise, bits 3:0 stay high
+    assert await spi.read(ADDR_IRQ_STATUS) == 0xF0
+    await spi.write(ADDR_IRQ_STATUS, 0xFF)
+    await pin_write(dut, 0x00)
+    await pin_write(dut, 0x0F)                         # bits 3:0 rise again
+    assert await spi.read(ADDR_IRQ_STATUS) == 0x0F
+
+
+@cocotb.test()
+async def pin_change_near_reset_release(dut):
+    """REQ-REG-07: stable for 3+ cycles before release -> no event; a rising edge
+    in the last 1-2 cycles must not be hidden. `lead` is the number of clk cycles
+    between the pin change and the release of reset (lead = 2 is not specified)."""
+    spi = await setup(dut)
+    for lead in range(0, 7):
+        await pin_write(dut, 0x00)
+        dut.rst_n.value = 0
+        await ClockCycles(dut.clk, 6 - lead)
+        dut.gpio_in.value = 0xFF
+        await ClockCycles(dut.clk, lead)
+        dut.rst_n.value = 1
+        await ClockCycles(dut.clk, SETTLE)
+        status = await spi.read(ADDR_IRQ_STATUS)
+        if lead >= 3:
+            assert status == 0x00, f"lead={lead}: unexpected event {status:#04x}"
+        elif lead <= 1:
+            assert status == 0xFF, f"lead={lead}: edge was hidden ({status:#04x})"
+        await spi.write(ADDR_IRQ_STATUS, 0xFF)
+
+
 @cocotb.test()
 async def random_register_traffic(dut):
     """Random accesses and pin changes, checked against a Python model.

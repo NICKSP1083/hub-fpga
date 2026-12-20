@@ -25,7 +25,8 @@ module hub_top (
     wire [7:0] gpio_in_s;
 
     // REQ-CLK-01 / REQ-REG-02: two-flop synchronizer, 2 clk cycles of latency.
-    sync2 #(.WIDTH(8), .RESET_VALUE(1'b0)) u_sync_gpio (
+    // USE_RESET = 0: it keeps tracking the pins during reset (REQ-REG-07).
+    sync2 #(.WIDTH(8), .RESET_VALUE(1'b0), .USE_RESET(0)) u_sync_gpio (
         .clk(clk), .rst_n(rst_n), .d(gpio_in), .q(gpio_in_s));
 
     spi_slave u_spi (
