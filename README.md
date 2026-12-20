@@ -1,5 +1,7 @@
 # MCU ↔ FPGA Peripheral Hub
 
+![CI](https://github.com/NICKSP1083/hub-fpga/actions/workflows/ci.yml/badge.svg)
+
 A small SPI-to-registers bridge for an FPGA, built as a **design verification** portfolio project: the RTL is deliberately simple, and most of the work is proving it correct.
 
 ```
@@ -38,6 +40,7 @@ Measured with Icarus Verilog 12.0, cocotb 2.1.0, Verilator 5.055 and SymbiYosys 
 | Code coverage | Lines 97.8%, toggles 100%, branches 97.7%, expressions 94.3% |
 | Formal | All properties proven; cover scenarios reachable |
 | Mutations | 17 of 17 caught by the simulation environment; 15 of 17 by formal (the other two are data-path errors, which simulation catches) |
+| CI | The same results are reproduced by the CI on a clean runner (see the Actions tab) |
 
 ## Synthesis (iCE40 UP5k)
 
@@ -113,7 +116,7 @@ tools/     mutate.py: mutation analysis (simulation and formal)
 tb/        testbench: hubenv/ (environment), test_*.py, README.md
 formal/    SymbiYosys files
 docs/      spec.md and vplan.md
-.github/   CI: simulation, code coverage, formal proofs
+.github/   CI: simulation, code coverage, formal proofs, synthesis, gate-level simulation
 ```
 
 ## How to run
@@ -130,3 +133,7 @@ Formal verification and code coverage need Verilator 5.036 or later and SymbiYos
 ## Status
 
 RTL simulation, formal verification, synthesis and place and route for the iCE40 UP5k, and gate-level simulation are done. **Not done yet:** pin constraints for a board, a PCB, MCU firmware and hardware validation. Nothing in this repository has been tested on real hardware.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
