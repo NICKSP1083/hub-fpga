@@ -33,6 +33,9 @@ The plan is in [`docs/vplan.md`](docs/vplan.md); every requirement has at least 
 
 Measured with Icarus Verilog 12.0, cocotb 2.1.0, Verilator 5.055 and SymbiYosys 0.71 on Ubuntu 24.04.
 
+The CI pins OSS CAD Suite 2026-11-24 (the version used for these numbers) and reproduces them on a clean runner; see the Actions tab. The simulation job uses Ubuntu's Icarus Verilog and the versions in `requirements.txt`.
+
+
 | | Result |
 |---|---|
 | Tests | 31 of 31 pass (Icarus and Verilator), across several random seeds |
@@ -40,7 +43,6 @@ Measured with Icarus Verilog 12.0, cocotb 2.1.0, Verilator 5.055 and SymbiYosys 
 | Code coverage | Lines 97.8%, toggles 100%, branches 97.7%, expressions 94.3% |
 | Formal | All properties proven; cover scenarios reachable |
 | Mutations | 17 of 17 caught by the simulation environment; 15 of 17 by formal (the other two are data-path errors, which simulation catches) |
-| CI | The same results are reproduced by the CI on a clean runner (see the Actions tab) |
 
 ## Synthesis (iCE40 UP5k)
 
