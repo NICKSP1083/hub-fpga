@@ -37,8 +37,9 @@ jobs:
           python-version: "3.12"
       # Ubuntu's Verilator is too old for cocotb 2.x (it needs 5.036 or later).
       - name: Install OSS CAD Suite
-        uses: YosysHQ/setup-oss-cad-suite@v3
+        uses: YosysHQ/setup-oss-cad-suite@v4
         with:
+          version: '2026-11-24'
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Run the testbench with code coverage
         run: |
@@ -63,8 +64,9 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - name: Install OSS CAD Suite
-        uses: YosysHQ/setup-oss-cad-suite@v3
+        uses: YosysHQ/setup-oss-cad-suite@v4
         with:
+          version: '2026-11-24'
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Prove the properties
         working-directory: formal
@@ -84,8 +86,9 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - name: Install OSS CAD Suite
-        uses: YosysHQ/setup-oss-cad-suite@v3
+        uses: YosysHQ/setup-oss-cad-suite@v4
         with:
+          version: '2026-11-24'
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Synthesize, place and route, and check the timing target
         run: |
