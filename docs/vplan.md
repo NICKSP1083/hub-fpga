@@ -1,9 +1,9 @@
-# MCU ↔ FPGA Peripheral Hub: Verification Plan v0.2
- 
+# MCU ↔ FPGA Peripheral Hub: Verification Plan v0.3
+
 > Written **before** the RTL. Every requirement in `spec.md` must appear here with at least one verification method. Any change to the specification requires a review of this document.
- 
+
 ## 1. Strategy
- 
+
 - **Simulation:** cocotb on Icarus Verilog (local, WSL2). Verilator is added in CI for code coverage.
 - **Reference model (golden model):** a register and interrupt model in Python, independent of the RTL.
 - **Stimulus:** directed tests for corner cases and constrained-random sequences for volume.
@@ -11,11 +11,11 @@
 - **Formal:** SymbiYosys properties for invariants of the register block and the protocol.
 - **Testbench robustness:** bug injection (mutations) to show that the testbench detects them.
 - **CI:** GitHub Actions runs the tests, coverage and formal checks on every commit.
- 
+
 Method legend: **D** = directed, **R** = constrained random, **F** = formal.
- 
+
 ## 2. Testbench architecture
- 
+
 | Component | Function |
 |---|---|
 | SPI driver (master model) | Generates frames with configurable SCLK, random phase relative to `clk`, and CS control |
@@ -25,13 +25,14 @@ Method legend: **D** = directed, **R** = constrained random, **F** = formal.
 | Reference model | Predicts register contents and expected outputs |
 | Scoreboard | Compares observed against predicted values on every transaction and at every relevant cycle |
 | Coverage collector | Samples the coverage points in section 4 |
- 
+
 ## 3. Verification matrix
- 
+
 | Requirement | What is verified | Main scenarios | Method |
 |---|---|---|---|
-| REQ-RST-01/02 | Values after reset | Read all registers after reset; reset with previous non-zero values | D, F |
+| REQ-RST-01/02 | Values after reset | Read all registers after reset; reset with previous non-zero values; `GPIO_IN` follows the pins during and after reset | D, F |
 | REQ-RST-03 | Reset in the middle of a frame | Reset at every bit position of a write frame; check that no write occurs | D |
+| REQ-REG-07 | Pins held high through reset | Several pin patterns held high through resets of 1, 3 and 7 cycles: no event after release; pin changes 0 to 6 cycles before release (no event from 3 cycles on, edge reported for 0 and 1); a later rising edge is detected normally | D, R, F |
 | REQ-SPI-01/02 | Valid frame and commit | Write and read every defined address; write committed only when CS rises | D, R |
 | REQ-SPI-03 | Invalid frames | CS rises after 1 to 15 edges; frames with more than 16 edges, including 32, 33 and 48 to catch a counter that wraps around; no effect in any case | D, R, F |
 | REQ-SPI-04/05 | MISO timing | Reads with SCLK at different frequencies up to `f_clk/8`; random phases between SCLK and `clk`; MISO at 0 outside the data bits and within 3 cycles after CS rises | D, R |
@@ -46,9 +47,9 @@ Method legend: **D** = directed, **R** = constrained random, **F** = formal.
 | REQ-REG-05 | Set/clear race | Edge and W1C clear in the same cycle; the edge wins | D |
 | REQ-REG-06 | Interrupt | `irq` matches `\|(STATUS & ENABLE)` at all times; ENABLE changes while STATUS is active | R, F |
 | REQ-CLK-01 | Synchronization | Design review; in simulation, inputs with random phase (metastability cannot be simulated at RTL) | D |
- 
+
 ## 4. Functional coverage
- 
+
 | Coverage point | Bins |
 |---|---|
 | Address accessed | Each defined register (8), low reserved, high reserved, 0x7F |
@@ -62,24 +63,27 @@ Method legend: **D** = directed, **R** = constrained random, **F** = formal.
 | Interrupt | Event only, clear only, event and clear simultaneously, clear of a bit with no event |
 | ENABLE × STATUS cross | Combinations of masked and active bits |
 | Reset | Idle, mid-frame, with pending interrupts |
- 
+| Reset length | 1 cycle, 3 cycles, longer |
+| Pin level at reset release | All low, all high, mixed pattern, change shortly before release |
+
 **Goals:** 100% of the defined bins; at least 95% line and toggle coverage of the RTL, with documented and justified exclusions.
- 
+
 ## 5. Formal properties (SymbiYosys)
- 
+
 - **P1:** no write modifies `ID` or `VERSION`.
 - **P2:** `irq == |(IRQ_STATUS & IRQ_ENABLE)` on every cycle outside reset.
 - **P3:** no register write occurs if the edge count of the frame is not 16.
 - **P4:** after reset, all registers hold their reset values.
 - **P5:** `gpio_oe == GPIO_DIR` and `gpio_out == GPIO_OUT`.
 - **P6:** a W1C clear affects only the bits written with 1, and a simultaneous edge is never lost.
- 
+- **P7:** if `gpio_in` is constant during the 3 cycles before `rst_n` rises, `IRQ_STATUS` is still 0 in the first cycle after reset (an assumption on the input).
+
 Note: SVA support in open-source tools is limited. The properties are written as immediate or concurrent `assert` statements within the subset that Yosys supports, guarded by an `ifdef FORMAL`.
- 
+
 ## 6. Bug injection (mutations)
- 
+
 One error at a time is introduced in a copy of the RTL, and at least one test or property must fail.
- 
+
 | # | Mutation | Expected to be caught by |
 |---|---|---|
 | M1 | A write to an RO register does modify it | REQ-ACC-01 / P1 |
@@ -92,28 +96,35 @@ One error at a time is introduced in a copy of the RTL, and at least one test or
 | M8 | `irq` does not apply the `IRQ_ENABLE` mask | REQ-REG-06 / P2 |
 | M9 | Reading `IRQ_STATUS` clears bits | REQ-SPI-06 |
 | M10 | The edge counter does not saturate and wraps around | REQ-SPI-03 / P3 |
- 
+| M11 | `gpio_oe` takes `GPIO_OUT` instead of `GPIO_DIR` | REQ-REG-01 / P5 |
+| M12 | The edge detector reacts to falling edges | REQ-REG-03 |
+| M13 | The GPIO input synchronizer has a single flip-flop | REQ-REG-02 |
+| M14 | Reset does not clear `IRQ_ENABLE` | REQ-RST-02 / P4 |
+| M15 | A write to `GPIO_IN` corrupts `GPIO_DIR` | REQ-ACC-01 |
+| M16 | The edge detector resets to 0 instead of tracking the pins | REQ-REG-07 / P7 |
+| M17 | The GPIO synchronizer is reset to 0 | REQ-REG-07 / P7 |
+
 **Goal:** 100% of mutations detected. Any surviving mutation points to a gap in the testbench and is fixed before closing the phase.
- 
+
 ## 7. Exit criteria for core verification
- 
+
 1. All directed and random tests pass across several seeds.
 2. The coverage goals in section 4 are met.
 3. The formal properties in section 5 are proven.
 4. All mutations in section 6 are detected.
 5. CI is green and reproducible from a clean clone of the repository.
 6. Results documented in the README: coverage, bugs found and lessons learned.
- 
+
 ## 8. Risks
- 
+
 - **Clock domain crossing (SCLK against `clk`):** a typical source of subtle bugs. Mitigation: random phases and design review.
 - **Functional coverage scope:** it can grow faster than the available time. Mitigation: prioritize the crosses in section 4 and trim low-value bins.
 - **Simulator differences:** CI on Linux may reveal problems that do not show up locally. Mitigation: run the same flow in CI from day one.
- 
+
 ## 9. Revision history
- 
+
 | Version | Change |
 |---|---|
+| v0.3 | Added `REQ-REG-07` (pins held high through reset): scenarios, coverage, property P7 and mutations M16 and M17. Added mutations M11 to M15, already exercised against the bring-up tests. |
 | v0.2 | Aligned with spec v0.2 (`f_clk/8`, MISO latency after CS rises). Added wrap-around frame lengths to scenarios and coverage, and mutation M10. |
 | v0.1 | Initial draft. |
- 

@@ -1,4 +1,4 @@
-# MCU ↔ FPGA Peripheral Hub: Specification v0.2
+# MCU ↔ FPGA Peripheral Hub: Specification v0.3
 
 > Status: draft approved to start the RTL. Any change to this specification must be reflected in `vplan.md`.
 
@@ -90,11 +90,12 @@ The physical control of the bidirectional pins (the FPGA I/O buffers) is outside
 - **REQ-REG-04:** `IRQ_STATUS` is W1C: writing a 1 to a bit clears it to 0; writing a 0 leaves it unchanged.
 - **REQ-REG-05:** if a rising edge and a W1C clear occur in the same cycle on the same bit, **the edge wins** and the bit stays at 1.
 - **REQ-REG-06:** `irq = |(IRQ_STATUS & IRQ_ENABLE)`. It is a level signal with no additional latching.
+- **REQ-REG-07:** the synchronizers and the edge detector of the GPIO inputs keep tracking the pins while `rst_n` is low. A pin that is high and stable for at least 3 `clk` cycles before `rst_n` is released does not set its `IRQ_STATUS` bit after the release. A rising edge in the last 1 to 2 cycles before the release is not hidden: it is reported as a normal edge.
 
 ## 7. Reset
 
 - **REQ-RST-01:** `rst_n` is synchronous and active low.
-- **REQ-RST-02:** during reset and immediately after it, all registers take the value in the Reset column of the map, `irq` is 0 and `spi_miso` is 0.
+- **REQ-RST-02:** during reset and immediately after it, all registers take the value in the Reset column of the map, `irq` is 0 and `spi_miso` is 0. `GPIO_IN` is the exception: it keeps following the pins (see REQ-REG-07).
 - **REQ-RST-03:** a reset in the middle of a frame cancels it and produces no write.
 
 ## 8. Assumptions and open decisions
@@ -107,5 +108,6 @@ The physical control of the bidirectional pins (the FPGA I/O buffers) is outside
 
 | Version | Change |
 |---|---|
+| v0.3 | Added `REQ-REG-07`: a pin already high at reset release no longer produces a false interrupt event. `REQ-RST-02` notes that `GPIO_IN` keeps following the pins during reset. |
 | v0.2 | `REQ-CLK-02` changed from `f_clk/6` to `f_clk/8`: RTL bring-up showed that MISO needs 3 `clk` cycles after a falling SCLK edge, so reads fail at `f_clk/6`. `REQ-SPI-05` now states the 3-cycle latency after CS rises. |
 | v0.1 | Initial draft. |
