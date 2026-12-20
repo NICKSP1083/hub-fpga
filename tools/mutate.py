@@ -67,26 +67,54 @@ IGNORE = shutil.ignore_patterns(".git", ".venv", "sim_build", "__pycache__", "re
                                 "coverage.yml", "coverage.dat", "annotated", "*_prove", "*_cover")
 
 
+def tail(text, n=10):
+    lines = [l.rstrip() for l in text.strip().splitlines() if l.strip()]
+    return "\n".join("            | " + l[:160] for l in lines[-n:])
+
+
+def clean_env(drop):
+    """Copy of the environment without the PATH entries for which drop(entry) is true."""
+    env = dict(os.environ)
+    parts = [p for p in env.get("PATH", "").split(os.pathsep) if p and not drop(p)]
+    env["PATH"] = os.pathsep.join(parts)
+    return env
+
+
 def run_sim(workdir, args):
-    env = dict(os.environ, PWD=str(workdir / "tb"))
+    # Simulation uses Ubuntu's Icarus and the cocotb virtual environment. If the OSS CAD
+    # Suite is in the PATH (for example after the code-coverage step), its vvp cannot load
+    # the Python library of the virtual environment, so it is removed from the PATH here.
+    env = clean_env(lambda p: "oss-cad-suite" in p)
+    env["PWD"] = str(workdir / "tb")
     r = subprocess.run(["make", "-C", "tb", f"COCOTB_TEST_MODULES={args.modules}",
                         f"RANDOM_SEED={args.seed}"],
                        cwd=workdir, env=env, capture_output=True, text=True)
     out = r.stdout + r.stderr
     summary = re.search(r"TESTS=(\d+) PASS=(\d+) FAIL=(\d+)", out)
     if not summary:
-        return "ERROR", "no test summary (compile or import error?)"
+        return "ERROR", "no test summary (compile or import error?). Last lines of make:\n" + tail(out)
     failed = re.findall(r"\*\* (\S+)\s+FAIL", out)
     if int(summary.group(3)) > 0:
         return "DETECTED", ", ".join(sorted({f.split(".")[-1] for f in failed}))
     return "SURVIVES", ""
 
 
+def is_venv_bin(entry):
+    """True for the bin folder of a Python virtual environment (it has a pyvenv.cfg next to it).
+
+    VIRTUAL_ENV is not used on purpose: the environment script of the OSS CAD Suite also sets it,
+    pointing at the suite itself.
+    """
+    return "oss-cad-suite" not in entry and (Path(entry).parent / "pyvenv.cfg").exists()
+
+
 def run_formal(workdir, args):
+    # The suite brings its own Python: the cocotb virtual environment must not shadow it.
+    env = clean_env(is_venv_bin)
     failed, errors = [], []
     for task in ("spi_slave", "hub_regs", "hub_top"):
         r = subprocess.run(["sby", "-f", f"{task}.sby", "prove"], cwd=workdir / "formal",
-                           capture_output=True, text=True)
+                           env=env, capture_output=True, text=True)
         out = r.stdout + r.stderr
         if "DONE (PASS" in out:
             continue
@@ -94,11 +122,11 @@ def run_formal(workdir, args):
             m = re.search(r"Assert failed in \w+: (\S+?)-", out)
             failed.append(task + (f" [{m.group(1)}]" if m else ""))
         else:
-            errors.append(task)
+            errors.append((task, out))
     if failed:
         return "DETECTED", ", ".join(failed)
     if errors:
-        return "ERROR", "solver or tool error in " + ", ".join(errors)
+        return "ERROR", "solver or tool error in " + ", ".join(t for t, _ in errors) + ". Last lines:\n" + tail(errors[0][1])
     return "SURVIVES", ""
 
 
@@ -140,7 +168,7 @@ def main():
     base = evaluate(("baseline", "unmodified design", None, None, None), args)
     expected = "SURVIVES"                       # nothing detected = the baseline passes
     if base[2] != expected:
-        sys.exit(f"The baseline does not pass ({base[2]}: {base[3]}). Fix it first.")
+        sys.exit(f"The baseline does not pass ({base[2]}): {base[3]}\nFix it first.")
     print("Baseline passes.\n", flush=True)
 
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:

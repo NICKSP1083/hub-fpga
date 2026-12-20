@@ -52,3 +52,7 @@ verilator_coverage --annotate annotated --annotate-min 1 coverage.dat
 ```
 
 Lines that start with `%00` in `annotated/` are uncovered points.
+
+Do this in its own terminal. With the OSS CAD Suite in the `PATH`, a plain `make` (Icarus) fails with
+`Unable to open lib ... libpython3.12`, because it picks up the suite's `vvp`. Open a new terminal for
+the normal runs, or check `which iverilog`: it must be `/usr/bin/iverilog`.

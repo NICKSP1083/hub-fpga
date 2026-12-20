@@ -64,6 +64,8 @@ source ~/oss-cad-suite/environment
 python3 tools/mutate.py --mode formal
 ```
 
+Do the code-coverage step (2) in its own terminal, or close it afterwards: it puts the OSS CAD Suite in the `PATH`, and with it in the `PATH` a plain `make` fails with `Unable to open lib ... libpython3.12`. `tools/mutate.py` removes the suite from the `PATH` by itself, but `make` does not.
+
 `tools/mutate.py` first runs the unmodified design and stops if it does not pass. A mutant
 that breaks the harness is reported as `ERROR`, never as "survives". The simulation run takes
 a few minutes; use `--jobs` to change the parallelism and `--only M3,M10` to pick mutants.
