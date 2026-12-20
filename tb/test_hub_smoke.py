@@ -20,6 +20,7 @@ async def setup(dut, half=4, cs_gap=4):
     cocotb.start_soon(Clock(dut.clk, 10, "ns").start())
     spi = SpiMaster(dut, half=half, cs_gap=cs_gap)
     spi.idle()
+    dut.gpio_in.value = 0
     dut.rst_n.value = 0
     await ClockCycles(dut.clk, 5)
     dut.rst_n.value = 1
@@ -60,9 +61,9 @@ async def write_to_ro_is_ignored(dut):
 async def undefined_addresses(dut):
     spi = await setup(dut)
     await spi.write(ADDR_SCRATCH, 0x5A)
-    for addr in range(0x03, 0x80):
+    for addr in range(0x08, 0x80):
         assert await spi.read(addr) == 0x00, f"addr {addr:#04x}"
-    for addr in range(0x03, 0x80):
+    for addr in range(0x08, 0x80):
         await spi.write(addr, 0xFF)
     assert await spi.read(ADDR_SCRATCH) == 0x5A
 

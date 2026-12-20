@@ -17,10 +17,12 @@ class SpiMaster:
         self.dut.spi_cs_n.value = 1
         self.dut.spi_mosi.value = 0
 
-    async def xfer(self, rw, addr, data=0, nbits=16):
+    async def xfer(self, rw, addr, data=0, nbits=16, at_cs_rise=None):
         """Send one frame. Returns the 8 bits seen on MISO in frame bits 7:0.
 
         nbits != 16 produces a short or long (invalid) frame.
+        at_cs_rise, if given, is called in the same time step in which CS goes high
+        (used to create races with other inputs).
         """
         frame = ((rw & 1) << 15) | ((addr & 0x7F) << 8) | (data & 0xFF)
         miso_bits = []
@@ -41,6 +43,8 @@ class SpiMaster:
             self.dut.spi_sclk.value = 0
 
         self.dut.spi_cs_n.value = 1
+        if at_cs_rise is not None:
+            at_cs_rise()
         await ClockCycles(self.dut.clk, self.cs_gap)
 
         value = 0
@@ -48,8 +52,8 @@ class SpiMaster:
             value = (value << 1) | b
         return value
 
-    async def write(self, addr, data, nbits=16):
-        await self.xfer(0, addr, data, nbits)
+    async def write(self, addr, data, nbits=16, at_cs_rise=None):
+        await self.xfer(0, addr, data, nbits, at_cs_rise)
 
     async def read(self, addr):
         return await self.xfer(1, addr)
