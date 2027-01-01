@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 # (tag, description, file, text to replace, replacement). Numbers follow docs/vplan.md.
 MUTANTS = [
-    ("M1", "A write to an RO register modifies another register", "rtl/hub_regs.v",
+    ("M1", "A write to VERSION (read-only) corrupts SCRATCH", "rtl/hub_regs.v",
      "ADDR_SCRATCH:    scratch    <= wr_data;", "ADDR_SCRATCH, ADDR_VERSION: scratch    <= wr_data;"),
     ("M2", "IRQ_STATUS behaves as W1S", "rtl/hub_regs.v",
      "irq_status <= (irq_status & ~clear_mask) | rise;", "irq_status <= (irq_status | clear_mask) | rise;"),

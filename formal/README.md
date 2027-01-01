@@ -5,8 +5,8 @@ the RTL, inside `` `ifdef FORMAL `` blocks that simulation never sees.
 
 ```
 cd formal
-sby -f spi_slave.sby prove     # P3, REQ-SPI-04/05, counter invariants
-sby -f hub_regs.sby prove      # P1, P2, P4, P5, P6, P7a, register hold/write rules
+sby -f spi_slave.sby prove     # P3, P3b (counter invariant), REQ-SPI-04/05
+sby -f hub_regs.sby prove      # P1, P2, P4, P5, P6, P7a, P8
 sby -f hub_top.sby prove       # P7b, plus everything above in context
 sby -f spi_slave.sby cover     # the scenarios are reachable (properties are not vacuous)
 sby -f hub_regs.sby cover

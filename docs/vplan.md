@@ -1,4 +1,4 @@
-# MCU ↔ FPGA Peripheral Hub: Verification Plan v0.6
+# MCU ↔ FPGA Peripheral Hub: Verification Plan v0.7
 
 > Written **before** the RTL. Every requirement in `spec.md` must appear here with at least one verification method. Any change to the specification requires a review of this document.
 
@@ -70,13 +70,15 @@ Method legend: **D** = directed, **R** = constrained random, **F** = formal.
 
 ## 5. Formal properties (SymbiYosys)
 
-- **P1:** no write modifies `ID` or `VERSION`.
+- **P1:** reading `ID`, `VERSION` and `GPIO_IN` always returns the fixed value (`GPIO_IN`: the synchronized pins). `ID` and `VERSION` have no storage, so a write cannot change them; the side effects of a write to a read-only address are covered by P8.
 - **P2:** `irq == |(IRQ_STATUS & IRQ_ENABLE)` on every cycle outside reset.
 - **P3:** no register write occurs if the edge count of the frame is not 16.
+- **P3b:** the edge counter saturates at 17 and never wraps around, so the count that P3 checks is the real number of edges. P3 alone would not catch a counter that wraps: a 48-edge frame would end with a count of 16.
 - **P4:** after reset, all registers hold their reset values.
 - **P5:** `gpio_oe == GPIO_DIR` and `gpio_out == GPIO_OUT`.
 - **P6:** a W1C clear affects only the bits written with 1, and a simultaneous edge is never lost.
 - **P7a** (in `hub_regs`): in the first cycle after reset, `IRQ_STATUS` is 0 if the synchronized pins did not change around the release.
+- **P8** (in `hub_regs`): a read/write register (`SCRATCH`, `GPIO_DIR`, `GPIO_OUT`, `IRQ_ENABLE`) takes the value written to its own address and holds its value otherwise. A write to any other address, including a read-only one, never changes it.
 - **P7b** (in `hub_top`): the GPIO synchronizer is never reset, so the synchronized value is the pin delayed by 2 cycles. P7a and P7b together prove `REQ-REG-07`: a pin stable for 3 cycles before the release creates no event.
 
 Note: SVA support in open-source tools is limited. The properties are written as immediate `assert` and `cover` statements with `$past`, within the subset that Yosys supports, inside `ifdef FORMAL` blocks of the RTL. See `formal/README.md`.
@@ -87,7 +89,7 @@ One error at a time is introduced in a copy of the RTL, and at least one test or
 
 | # | Mutation | Expected to be caught by |
 |---|---|---|
-| M1 | A write to an RO register does modify it | REQ-ACC-01 / P1 |
+| M1 | A write to `VERSION` (read-only) is not ignored: it corrupts `SCRATCH` | REQ-ACC-01 / P8 |
 | M2 | `IRQ_STATUS` behaves as W1S instead of W1C | REQ-REG-04 |
 | M3 | In the set/clear race, the clear wins | REQ-REG-05 / P6 |
 | M4 | The write is committed with 15 edges | REQ-SPI-03 / P3 |
@@ -96,14 +98,14 @@ One error at a time is introduced in a copy of the RTL, and at least one test or
 | M7 | Wrong reset value in one register | REQ-RST-02 / P4 |
 | M8 | `irq` does not apply the `IRQ_ENABLE` mask | REQ-REG-06 / P2 |
 | M9 | A read frame is also committed as a write (reads have side effects, for example a read of `IRQ_STATUS` that clears bits) | REQ-SPI-06 / P3 |
-| M10 | The edge counter does not saturate and wraps around | REQ-SPI-03 / P3 |
+| M10 | The edge counter does not saturate and wraps around | REQ-SPI-03 / P3b |
 | M11 | `gpio_oe` takes `GPIO_OUT` instead of `GPIO_DIR` | REQ-REG-01 / P5 |
-| M12 | The edge detector reacts to falling edges | REQ-REG-03 |
-| M13 | The GPIO input synchronizer has a single flip-flop | REQ-REG-02 |
+| M12 | The edge detector reacts to falling edges | REQ-REG-03 / P6 |
+| M13 | The GPIO input synchronizer has a single flip-flop | REQ-REG-02 / P7b |
 | M14 | Reset does not clear `IRQ_ENABLE` | REQ-RST-02 / P4 |
-| M15 | A write to `GPIO_IN` corrupts `GPIO_DIR` | REQ-ACC-01 |
-| M16 | The edge detector resets to 0 instead of tracking the pins | REQ-REG-07 / P7 |
-| M17 | The GPIO synchronizer is reset to 0 | REQ-REG-07 / P7 |
+| M15 | A write to `GPIO_IN` (read-only) corrupts `GPIO_DIR` | REQ-ACC-01 / P8 |
+| M16 | The edge detector resets to 0 instead of tracking the pins | REQ-REG-07 / P4 |
+| M17 | The GPIO synchronizer is reset to 0 | REQ-REG-07 / P7b |
 
 **Goal:** 100% of mutations detected. Any surviving mutation points to a gap in the testbench and is fixed before closing the phase.
 
@@ -141,6 +143,7 @@ Notes:
 - The design has no read strobe, so a literal "read clears the register" bug cannot be injected with a one-line change. M9 models the way that bug appears in practice here: the read/write check is dropped and a read frame is also committed as a write, using the MOSI bits that a read must ignore. The environment sends random data on MOSI during reads, and property P3 asserts that a write strobe never comes from a read frame.
 - The formal depth must exceed the shortest path to a violation. With depth 30, M10 was only reported as inconclusive (the base case passed and the induction could not conclude), because 18 SCLK edges need more than 30 cycles; depth 50 produces the counterexample.
 - Reproduce the mutation numbers with `tools/mutate.py` (`--mode sim` and `--mode formal`).
+- The property named next to each mutation in section 6 is the one whose assertion actually fails in the formal run (checked against the failing assertions that SymbiYosys reports), not the one that was expected in advance. M5 and M6 are not caught by formal.
 - Formal does not detect M5 (address decoding error) or M6 (MISO shifted by one bit). Both are data-path errors; simulation detects them. The two techniques complement each other.
 - Code coverage gaps: the only partial points are lines 21 to 23 of `sync2.v`, where the condition depends on the constant parameter `USE_RESET` (the GPIO instance never takes the reset branch by construction). It is structural, not a missing test. The dead bit `tx_shift[0]` was removed from the RTL, which brought toggle coverage to 100%.
 - Synthesis, place and route and gate-level simulation are done for the iCE40 UP5k (see the README). The pins are not constrained yet because the board is not chosen, so input and output timing is not analyzed.
@@ -150,6 +153,7 @@ Notes:
 
 | Version | Change |
 |---|---|
+| v0.7 | Consistency audit of the mutation table against `tools/mutate.py` and the formal runs. M1 now says what the mutant does (a write to the read-only `VERSION` corrupts `SCRATCH`). The properties attributed to M1, M10, M12, M13, M15, M16 and M17 were corrected. Added P3b (counter invariant) and P8 (read/write registers hold unless written); P1 reworded, since `ID` and `VERSION` have no storage. |
 | v0.6 | Added synthesis, place-and-route and gate-level simulation results. |
 | v0.5 | M9 redefined and implemented (a read frame also committed as a write). Results updated: 17 mutations, toggle coverage 100% after removing the dead `tx_shift[0]` bit. |
 | v0.4 | Formal properties implemented (P7 split into P7a and P7b). Added the results section. |
